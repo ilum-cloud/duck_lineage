@@ -13,6 +13,7 @@
 #include "duckdb/planner/logical_operator.hpp"
 #include "duckdb/common/identifier.hpp"
 #include <openssl/evp.h>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <random>
@@ -28,6 +29,7 @@
 namespace duckdb {
 
 class Catalog;
+class LogicalGet;
 class SchemaCatalogEntry;
 
 class Catalog;
@@ -302,5 +304,14 @@ struct DatasetIdentifier {
 ///   - empty                    -> {"file", "unknown"}   (preserves prior fallback)
 ///   - unknown scheme://x/y     -> {"file", "scheme://x/y"} (fail-safe; do not silently lose URL)
 DatasetIdentifier SplitDatasetPath(const std::string &path);
+
+struct BoundIcebergInput {
+	DatasetIdentifier dataset;
+	std::string snapshot_id;
+};
+
+/// Resolve an absolute local iceberg_scan directory from the scan's bound metadata.
+std::optional<BoundIcebergInput> GetBoundLocalIcebergInput(ClientContext &context, const LogicalGet &get,
+                                                           const vector<string> &exclude_prefixes);
 
 } // namespace duckdb

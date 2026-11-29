@@ -15,6 +15,8 @@
 #include "duckdb/catalog/catalog_entry/schema_catalog_entry.hpp"
 #include "duckdb/catalog/catalog.hpp"
 #include "duckdb/main/attached_database.hpp"
+#include "duckdb/planner/operator/logical_get.hpp"
+#include <filesystem>
 
 namespace duckdb {
 
@@ -487,6 +489,45 @@ DatasetIdentifier SplitDatasetPath(const std::string &path) {
 	// strip information, but flag it under the local "file" namespace so it
 	// is at least visible.
 	return {"file", path};
+}
+
+std::optional<BoundIcebergInput> GetBoundLocalIcebergInput(ClientContext &context, const LogicalGet &get,
+                                                           const vector<string> &exclude_prefixes) {
+	if (get.function.GetName().GetIdentifierName() != "iceberg_scan" || !get.function.get_bind_info || !get.bind_data ||
+	    get.parameters.empty() || get.parameters[0].IsNull() || get.parameters[0].type() != LogicalType::VARCHAR) {
+		return std::nullopt;
+	}
+
+	auto path = get.parameters[0].GetValue<string>();
+	auto dataset = SplitDatasetPath(path);
+	for (const auto &prefix : exclude_prefixes) {
+		if (StringUtil::StartsWith(dataset.name, prefix)) {
+			return std::nullopt;
+		}
+	}
+	std::error_code error;
+	std::filesystem::path local_path(path);
+	if (!local_path.is_absolute() || !std::filesystem::is_directory(local_path, error)) {
+		return std::nullopt;
+	}
+
+	try {
+		TableFunctionGetBindInfoInput input(context, get.bind_data.get());
+		auto bind_info = get.function.get_bind_info(input);
+		auto uuid = bind_info.options.find("table_uuid");
+		if (uuid == bind_info.options.end() || uuid->second.IsNull()) {
+			return std::nullopt;
+		}
+
+		auto snapshot = bind_info.options.find("snapshot_id");
+		string version;
+		if (snapshot != bind_info.options.end() && !snapshot->second.IsNull()) {
+			version = snapshot->second.ToString();
+		}
+		return BoundIcebergInput {std::move(dataset), std::move(version)};
+	} catch (const std::exception &) {
+		return std::nullopt;
+	}
 }
 
 } // namespace duckdb
