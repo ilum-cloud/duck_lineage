@@ -19,7 +19,9 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
-DUCKDB_VERSION="v1.4.4"
+# Must be a version the community repository has a duck_lineage build for:
+# https://community-extensions.duckdb.org/<version>/<platform>/duck_lineage.duckdb_extension.gz
+DUCKDB_VERSION="v2.0.0"
 MARQUEZ_API_PORT=5000
 MARQUEZ_ADMIN_PORT=5001
 MARQUEZ_UI_PORT=3000
@@ -151,13 +153,13 @@ ensure_duckdb() {
     case "${os}" in
         linux)
             case "${arch}" in
-                x86_64)  filename="duckdb_cli-linux-amd64.zip" ;;
-                aarch64) filename="duckdb_cli-linux-aarch64.zip" ;;
-                *)       error "Unsupported Linux architecture: ${arch}"; exit 1 ;;
+                x86_64)        filename="duckdb-cli-linux-amd64.tar.gz" ;;
+                aarch64|arm64) filename="duckdb-cli-linux-arm64.tar.gz" ;;
+                *)             error "Unsupported Linux architecture: ${arch}"; exit 1 ;;
             esac
             ;;
         darwin)
-            filename="duckdb_cli-osx-universal.zip"
+            filename="duckdb-cli-osx-universal.tar.gz"
             ;;
         *)
             error "Unsupported OS: ${os}"; exit 1 ;;
@@ -168,7 +170,7 @@ ensure_duckdb() {
 
     info "Downloading ${url}"
     curl -fsSL -o "${DUCKDB_DIR}/${filename}" "${url}"
-    unzip -oq "${DUCKDB_DIR}/${filename}" -d "${DUCKDB_DIR}"
+    tar -xzf "${DUCKDB_DIR}/${filename}" -C "${DUCKDB_DIR}"
     rm -f "${DUCKDB_DIR}/${filename}"
     chmod +x "${DUCKDB_BIN}"
 
