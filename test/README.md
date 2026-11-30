@@ -30,3 +30,15 @@ From the main directory:
 ```bash
 make test-all
 ```
+
+## Iceberg snapshot lineage
+
+After building the DuckLineage extension, run the Iceberg tests from the repository root.
+
+```bash
+uv run --locked --extra test pytest test/tests/test_iceberg_snapshot.py
+```
+
+These tests write synthetic Iceberg snapshots through DuckDB and check OpenLineage events using its local file
+transport. DuckDB installs Avro and Iceberg from its core extension repository when the extensions are absent from
+its cache. The tests run without a Marquez service.

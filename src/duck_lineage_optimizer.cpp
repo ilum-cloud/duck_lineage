@@ -954,14 +954,18 @@ public:
 					return; // Done processing this operator
 				}
 				if (auto iceberg = GetBoundLocalIcebergInput(context, get, exclude_prefixes)) {
+					if (iceberg->excluded) {
+						return;
+					}
 					json fields = json::array();
 					for (idx_t i = 0; i < get.names.size() && i < get.returned_types.size(); i++) {
 						fields.push_back(LineageEventBuilder::CreateSchemaField(get.names[i].GetIdentifierName(),
 						                                                        get.returned_types[i].ToString()));
 					}
 					builder.AddInputDataset(iceberg->dataset.ns, iceberg->dataset.name, fields, iceberg->snapshot_id);
+					return;
 				}
-				// Retain physical file inputs, including those from Iceberg.
+				// Keep the existing file lineage for scans without a logical Iceberg input.
 				// Try to extract file paths from MultiFileBindData
 				if (get.bind_data) {
 					try {

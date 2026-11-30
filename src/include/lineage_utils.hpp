@@ -308,9 +308,11 @@ DatasetIdentifier SplitDatasetPath(const std::string &path);
 struct BoundIcebergInput {
 	DatasetIdentifier dataset;
 	std::string snapshot_id;
+	bool excluded = false;
 };
 
 /// Resolve an absolute local iceberg_scan directory from the scan's bound metadata.
+/// An excluded input is handled without falling back to its data files.
 std::optional<BoundIcebergInput> GetBoundLocalIcebergInput(ClientContext &context, const LogicalGet &get,
                                                            const vector<string> &exclude_prefixes);
 
