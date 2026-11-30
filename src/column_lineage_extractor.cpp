@@ -424,16 +424,16 @@ void ColumnLineageExtractor::HandleGet(LogicalOperator &op) {
 		}
 
 		if (raw_path.empty()) {
-			// Table function with no resolvable path; preserve prior fallback.
-			dataset_ns = "file";
-			dataset_name = get.function.GetName().GetIdentifierName();
-		} else {
-			// Split URI-style paths so columnLineage.inputFields[] uses the
-			// same (namespace, name) key as the top-level inputs[] entry.
-			auto id = SplitDatasetPath(raw_path);
-			dataset_ns = id.ns;
-			dataset_name = id.name;
+			// Table function that doesn't read a dataset we can name (range, duckdb_extensions, ...): it isn't in
+			// inputs[] either, so its columns have no sources.
+			return;
 		}
+
+		// Split URI-style paths so columnLineage.inputFields[] uses the
+		// same (namespace, name) key as the top-level inputs[] entry.
+		auto id = SplitDatasetPath(raw_path);
+		dataset_ns = id.ns;
+		dataset_name = id.name;
 
 		// Use get.names for column name lookup
 		column_names = IdentifiersToStrings(get.names);
