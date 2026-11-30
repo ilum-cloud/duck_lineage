@@ -6,6 +6,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "lineage_utils.hpp"
+#include "duckdb/common/file_system.hpp"
 #include "duckdb/planner/operator/logical_get.hpp"
 #include "duckdb/planner/operator/logical_insert.hpp"
 #include "duckdb/planner/operator/logical_delete.hpp"
@@ -487,6 +488,86 @@ DatasetIdentifier SplitDatasetPath(const std::string &path) {
 	// strip information, but flag it under the local "file" namespace so it
 	// is at least visible.
 	return {"file", path};
+}
+
+static bool IsLocalPathSeparator(char character) {
+#ifdef _WIN32
+	return character == '/' || character == '\\';
+#else
+	return character == '/';
+#endif
+}
+
+static string::size_type LocalPathSizeWithoutTrailingSeparators(const string &path) {
+	string::size_type root_size = 1;
+#ifdef _WIN32
+	if (path.size() >= 3 && path[1] == ':' && IsLocalPathSeparator(path[2])) {
+		root_size = 3;
+	}
+#else
+	// POSIX leaves an exact double-slash root implementation-defined.
+	if (path == "//") {
+		return path.size();
+	}
+#endif
+	auto size = path.size();
+	while (size > root_size && IsLocalPathSeparator(path[size - 1])) {
+		--size;
+	}
+	return size;
+}
+
+std::optional<BoundIcebergInput> GetBoundLocalIcebergInput(ClientContext &context, const LogicalGet &get,
+                                                           const vector<string> &exclude_prefixes) {
+	if (get.function.GetName().GetIdentifierName() != "iceberg_scan" || !get.function.get_bind_info || !get.bind_data ||
+	    get.parameters.empty() || get.parameters[0].IsNull() || get.parameters[0].type() != LogicalType::VARCHAR) {
+		return std::nullopt;
+	}
+
+	auto path = get.parameters[0].GetValue<string>();
+	if (path.empty() || path.find("://") != string::npos) {
+		return std::nullopt;
+	}
+#ifdef _WIN32
+	// Leave network, device, and current-drive paths to existing file lineage.
+	if (path.size() < 3 || path[1] != ':' || !IsLocalPathSeparator(path[2])) {
+		return std::nullopt;
+	}
+#endif
+
+	try {
+		auto &fs = FileSystem::GetFileSystem(context);
+		if (!fs.IsPathAbsolute(path) || !fs.DirectoryExists(path)) {
+			return std::nullopt;
+		}
+		const auto dataset_name_size = LocalPathSizeWithoutTrailingSeparators(path);
+		for (const auto &prefix : exclude_prefixes) {
+			// Keep raw descendant matching. A trailing separator on the
+			// configured prefix also excludes the exact directory.
+			if (StringUtil::StartsWith(path, prefix) ||
+			    (LocalPathSizeWithoutTrailingSeparators(prefix) == dataset_name_size &&
+			     path.compare(0, dataset_name_size, prefix, 0, dataset_name_size) == 0)) {
+				return BoundIcebergInput {{}, {}, true};
+			}
+		}
+
+		TableFunctionGetBindInfoInput input(context, get.bind_data.get());
+		auto bind_info = get.function.get_bind_info(input);
+		auto uuid = bind_info.options.find("table_uuid");
+		if (uuid == bind_info.options.end() || uuid->second.IsNull()) {
+			return std::nullopt;
+		}
+
+		auto snapshot = bind_info.options.find("snapshot_id");
+		string version;
+		if (snapshot != bind_info.options.end() && !snapshot->second.IsNull()) {
+			version = snapshot->second.ToString();
+		}
+		path.resize(dataset_name_size);
+		return BoundIcebergInput {{"file", std::move(path)}, std::move(version)};
+	} catch (const std::exception &) {
+		return std::nullopt;
+	}
 }
 
 } // namespace duckdb

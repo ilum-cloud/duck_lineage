@@ -51,6 +51,7 @@
 #include "duckdb/parser/statement/select_statement.hpp"
 #include "duckdb/parser/expression/subquery_expression.hpp"
 #include <nlohmann/json.hpp>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace duckdb {
@@ -106,7 +107,7 @@ struct DatasetKeyHash {
 	}
 };
 
-using DatasetSet = unordered_set<DatasetKey, DatasetKeyHash>;
+using DatasetIndices = unordered_map<DatasetKey, idx_t, DatasetKeyHash>;
 
 //===--------------------------------------------------------------------===//
 // Helper Functions
@@ -952,7 +953,19 @@ public:
 
 					return; // Done processing this operator
 				}
-				// This is a table function (e.g., read_csv_auto, read_parquet)
+				if (auto iceberg = GetBoundLocalIcebergInput(context, get, exclude_prefixes)) {
+					if (iceberg->excluded) {
+						return;
+					}
+					json fields = json::array();
+					for (idx_t i = 0; i < get.names.size() && i < get.returned_types.size(); i++) {
+						fields.push_back(LineageEventBuilder::CreateSchemaField(get.names[i].GetIdentifierName(),
+						                                                        get.returned_types[i].ToString()));
+					}
+					builder.AddInputDataset(iceberg->dataset.ns, iceberg->dataset.name, fields, iceberg->snapshot_id);
+					return;
+				}
+				// Keep the existing file lineage for scans without a logical Iceberg input.
 				// Try to extract file paths from MultiFileBindData
 				if (get.bind_data) {
 					try {
@@ -2055,22 +2068,27 @@ void DuckLineageOptimizer::PreOptimize(OptimizerExtensionInput &input, unique_pt
 	// Build the START event
 	json event = builder.Build();
 
-	// ===== Deduplicate inputs by namespace+name =====
+	// Keep one dataset per identity. A version applies only if every scan agrees.
 	if (event.contains("inputs") && event["inputs"].is_array()) {
-		DatasetSet seen_inputs;
-		json::const_iterator it = event["inputs"].begin();
-		while (it != event["inputs"].end()) {
-			const auto &input = *it;
+		auto &inputs = event["inputs"];
+		DatasetIndices seen_inputs;
+		for (idx_t index = 0; index < inputs.size();) {
+			const auto &input = inputs[index];
 			if (input.contains("namespace") && input.contains("name")) {
 				DatasetKey key {input["namespace"], input["name"]};
-				if (seen_inputs.count(key) > 0) {
-					// Duplicate found, remove it
-					it = event["inputs"].erase(it);
+				auto entry = seen_inputs.emplace(std::move(key), index);
+				if (!entry.second) {
+					auto &first = inputs[entry.first->second];
+					if (first.contains("facets") && first["facets"].contains("version") &&
+					    (!input.contains("facets") || !input["facets"].contains("version") ||
+					     first["facets"]["version"] != input["facets"]["version"])) {
+						first["facets"].erase("version");
+					}
+					inputs.erase(index);
 					continue;
 				}
-				seen_inputs.insert(key);
 			}
-			++it;
+			++index;
 		}
 	}
 

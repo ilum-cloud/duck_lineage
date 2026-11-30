@@ -340,14 +340,22 @@ LineageEventBuilder &LineageEventBuilder::WithOutputs(const json &outputs) {
 }
 
 LineageEventBuilder &LineageEventBuilder::AddInputDataset(const std::string &namespace_, const std::string &name,
-                                                          const json &schema_fields) {
+                                                          const json &schema_fields, const std::string &version) {
 	// Ensure inputs array exists
 	if (!event_json.contains("inputs")) {
 		event_json["inputs"] = json::array();
 	}
 
 	// Create and add the dataset
-	event_json["inputs"].push_back(CreateDataset(namespace_, name, schema_fields));
+	auto dataset = CreateDataset(namespace_, name, schema_fields);
+	if (!version.empty()) {
+		dataset["facets"]["version"] = {
+		    {"_producer", DEFAULT_PRODUCER},
+		    {"_schemaURL", "https://openlineage.io/spec/facets/1-0-1/DatasetVersionDatasetFacet.json#/$defs/"
+		                   "DatasetVersionDatasetFacet"},
+		    {"datasetVersion", version}};
+	}
+	event_json["inputs"].push_back(std::move(dataset));
 	return *this;
 }
 

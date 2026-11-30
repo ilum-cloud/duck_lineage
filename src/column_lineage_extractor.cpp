@@ -402,6 +402,14 @@ void ColumnLineageExtractor::HandleGet(LogicalOperator &op) {
 		} catch (...) {
 			column_names = IdentifiersToStrings(get.names);
 		}
+	} else if (auto iceberg =
+	               GetBoundLocalIcebergInput(context, get, LineageClient::Get().GetExcludeDatasetPrefixes())) {
+		if (iceberg->excluded) {
+			return;
+		}
+		dataset_ns = iceberg->dataset.ns;
+		dataset_name = iceberg->dataset.name;
+		column_names = IdentifiersToStrings(get.names);
 	} else {
 		// File scan (read_csv, read_parquet, etc.) or table function.
 		// Try to extract file path from MultiFileBindData (same pattern as optimizer)

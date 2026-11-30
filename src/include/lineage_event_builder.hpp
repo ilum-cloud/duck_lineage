@@ -146,7 +146,7 @@ public:
 	/// @param schema_fields JSON array of field objects with name and type
 	/// @return Reference to this builder for chaining
 	LineageEventBuilder &AddInputDataset(const std::string &namespace_, const std::string &name,
-	                                     const json &schema_fields);
+	                                     const json &schema_fields, const std::string &version = "");
 
 	/// @brief Add a single output dataset
 	/// @param namespace_ Dataset namespace (e.g., database path)
