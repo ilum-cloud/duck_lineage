@@ -47,6 +47,7 @@ jobs:
               - 'Makefile'
               - 'pyproject.toml'
               - 'uv.lock'
+              - '.github/workflows/**'
 
       - id: config
         run: |
@@ -121,6 +122,8 @@ jobs:
       ci_tools_version: 43dae9ec2b843bf9c6200ea4bbe5ad703cd01f77 # v2.0-cyanoptera
       extension_name: duck_lineage
       exclude_archs: "wasm_mvp;wasm_eh;wasm_threads;windows_amd64_mingw;"
+      # Opt-in since extension-ci-tools v2.0 (Intel Macs)
+      opt_in_archs: "osx_amd64"
       vcpkg_commit: 84bab45d415d22042bd0b9081aea57f362da3f35
       skip_tests: false
       reduced_ci_mode: ${{ needs.ci-config.outputs.reduced_ci_mode }}
