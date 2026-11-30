@@ -55,8 +55,14 @@ INSTALL duck_lineage FROM community;
 LOAD duck_lineage;
 ```
 
-`INSTALL` picks the build that matches your DuckDB version. `main` targets DuckDB 2.0; DuckDB 1.5 is maintained on
-the `v1.5-variegata` branch (v0.3.x) and DuckDB 1.4 on `v1.4-andium`.
+`INSTALL` downloads the build for your exact DuckDB version and platform, and fails with an HTTP 404 if the community
+repository doesn't have one, e.g. shortly after a new DuckDB release. In that case, use a DuckDB version it has a build
+for, or a binary from the [releases](https://github.com/ilum-cloud/duck_lineage/releases). Each release states the DuckDB
+version its binaries are compiled for. They are not signed, so DuckDB has to be started with `-unsigned` (or
+`allow_unsigned_extensions`) to load them.
+
+`main` targets DuckDB 2.0. DuckDB 1.5 is maintained on the `v1.5-variegata` branch (v0.3.x) and DuckDB 1.4 on
+`v1.4-andium`.
 
 Next, configure the OpenLineage backend URL (e.g., Marquez):
 
